@@ -24,10 +24,54 @@ class LocalEngine:
 
 class RemoteEngine:
     name = "remote"
+    api_url = "https://api.openai.com/v1/responses"
 
     async def run(self, payload: dict[str, Any]) -> dict[str, Any]:
+        user_input = str(payload.get("input", "")).strip()
+        if not user_input:
+            raise ValueError("Поле 'input' не должно быть пустым")
+
+        # Prefer the native OpenAI Responses API when a server-side key is configured.
+        if settings.openai_api_key:
+            headers = {
+                "Authorization": f"Bearer {settings.openai_api_key}",
+                "Content-Type": "application/json",
+            }
+            body = {"model": settings.openai_model, "input": user_input}
+            try:
+                async with httpx.AsyncClient(timeout=settings.timeout) as client:
+                    response = await client.post(self.api_url, headers=headers, json=body)
+                    response.raise_for_status()
+                    data = response.json()
+            except httpx.HTTPStatusError as exc:
+                detail = exc.response.text[:1000]
+                raise EngineError(f"OpenAI API вернул HTTP {exc.response.status_code}: {detail}") from exc
+            except (httpx.HTTPError, ValueError) as exc:
+                raise EngineError(f"Ошибка соединения с OpenAI API: {exc}") from exc
+
+            output_text = data.get("output_text")
+            if not output_text:
+                chunks: list[str] = []
+                for item in data.get("output", []):
+                    if item.get("type") == "message":
+                        for content in item.get("content", []):
+                            if content.get("type") == "output_text":
+                                chunks.append(content.get("text", ""))
+                output_text = "\n".join(part for part in chunks if part)
+            if not output_text:
+                raise EngineError("OpenAI API ответил, но текст ответа не найден")
+            return {
+                "engine": self.name,
+                "status": "ok",
+                "provider": "openai",
+                "model": data.get("model", settings.openai_model),
+                "result": output_text,
+                "response_id": data.get("id"),
+            }
+
+        # Keep the generic remote endpoint for custom/self-hosted engines.
         if not settings.remote_url:
-            raise EngineError("AI_BREAKER_REMOTE_URL не задан")
+            raise EngineError("Не задан OPENAI_API_KEY или AI_BREAKER_REMOTE_URL")
         try:
             async with httpx.AsyncClient(timeout=settings.timeout) as client:
                 response = await client.post(settings.remote_url, json=payload)
