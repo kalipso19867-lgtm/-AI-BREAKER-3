@@ -119,5 +119,5 @@ class MainActivity : Activity() {
         setTextColor(Color.rgb(70, 210, 190))
         setPadding(2, 18, 2, 2)
     }
-n    private fun matchWrap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    private fun matchWrap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 }
