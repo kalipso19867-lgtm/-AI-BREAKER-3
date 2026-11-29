@@ -17,6 +17,13 @@ pytest
 python -m ai_breaker
 ```
 
+## Бесплатный удалённый движок Groq (рекомендуется для старта)
+1. Создайте аккаунт и API-ключ: https://console.groq.com/keys.
+2. В Railway → Variables добавьте `GROQ_API_KEY`.
+3. Необязательно задайте `GROQ_MODEL=openai/gpt-oss-120b` (значение по умолчанию).
+
+При наличии `GROQ_API_KEY` Remote Engine использует Groq Responses API. У Groq есть бесплатный план с ограничениями по запросам и токенам; лимиты могут меняться. Ключ Groq имеет приоритет над `OPENAI_API_KEY`.
+
 ## Подключение OpenAI
 Задайте секреты в окружении сервера (например, Railway → Variables):
 - `OPENAI_API_KEY` — секретный API-ключ OpenAI; никогда не помещайте его в GitHub, Android-приложение или публичные сообщения.
