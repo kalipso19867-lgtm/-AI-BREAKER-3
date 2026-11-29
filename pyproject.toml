@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-breaker"
+version = "3.0.0"
+description = "AI BREAKER 3.0 local and remote engine orchestration"
+requires-python = ">=3.10"
+dependencies = ["fastapi>=0.110", "uvicorn[standard]>=0.27", "httpx>=0.27", "pydantic-settings>=2.2"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23"]
+
+[tool.setuptools.packages.find]
+include = ["ai_breaker*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
