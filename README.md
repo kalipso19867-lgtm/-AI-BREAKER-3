@@ -4,7 +4,7 @@ This Android APK carries its own PRoot binary and Ubuntu ARM64 root filesystem. 
 
 ## Included runtime
 
-- Ubuntu Base 24.04.5 arm64
+- Ubuntu Base 26.04.1 arm64
 - Android-compatible PRoot and loader (Termux PRoot package, prefix rewritten for this app)
 - uv and Python 3.14.10
 - Upstream Free Claude Code source and locked Python dependencies

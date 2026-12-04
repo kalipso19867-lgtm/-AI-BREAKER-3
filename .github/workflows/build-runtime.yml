@@ -28,6 +28,8 @@ jobs:
         env:
           OUT_DIR: ${{ github.workspace }}/app/src/main/assets
           FCC_COMMIT: 88a00ba0388e7658b4bfe4bb36ac66418dd5ce62
+          UBUNTU_VERSION: 26.04.1
+          UBUNTU_SERIES: 26.04
           APP_PACKAGE: com.fccapp
         run: bash scripts/build-rootfs.sh
       - name: Upload runtime payload
