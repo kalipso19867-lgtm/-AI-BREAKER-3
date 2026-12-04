@@ -90,7 +90,7 @@ class FccRuntime(private val context: Context) {
 
 
     private fun verifyRootfsExecutables() {
-        val check = "test -x /usr/bin/id && test -x /usr/bin/uname && /usr/bin/id >/dev/null && /usr/bin/uname -s"
+        val check = "test -x /usr/bin/id && test -x /usr/bin/uname && /usr/bin/id -u >/dev/null && /usr/bin/uname -s"
         val process = ProcessBuilder(prootCommand(listOf("/bin/bash", "-lc", check)))
             .apply { environment().putAll(prootEnvironment()) }
             .redirectErrorStream(true)
