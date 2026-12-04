@@ -114,7 +114,11 @@ sudo chroot "$ROOTFS" /usr/bin/env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/s
     apt-get purge -y build-essential pkg-config libssl-dev libffi-dev libsqlite3-dev zlib1g-dev || true
     apt-get autoremove -y || true
     apt-get clean
-    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /usr/share/doc/* /usr/share/man/*
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+    # Keep Debian copyright files for the Ubuntu packages shipped in the image.
+    find /usr/share/doc -mindepth 2 -type f ! -name copyright ! -name copyright.* -delete
+    find /usr/share/doc -mindepth 2 -type d -empty -delete
+    rm -rf /usr/share/man/*
   '
 
 cleanup_mounts
