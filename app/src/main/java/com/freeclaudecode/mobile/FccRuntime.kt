@@ -227,17 +227,26 @@ class FccRuntime(private val context: Context) {
             throw IllegalStateException("PRoot запускается, но Ubuntu-команда не прошла проверку (код $smoke).\n${readLogTail()}")
         }
 
-        serverLog.appendText("\n--- FCC SERVER ---\n")
-        val command = prootCommand(listOf("/bin/bash", "-lc", "set -x; exec /usr/local/bin/fcc-server-android"))
-        val process = ProcessBuilder(command)
-            .redirectErrorStream(true)
-            .redirectOutput(ProcessBuilder.Redirect.appendTo(serverLog))
-        process.environment().putAll(prootEnvironment())
-        val launched = process.start()
-        serverProcess = launched
-        if (!launched.waitFor(2500, TimeUnit.MILLISECONDS) && launched.isAlive) return launched
-        val code = if (launched.isAlive) "still running" else launched.exitValue().toString()
-        throw IllegalStateException("FCC завершился сразу (код $code).\n${readLogTail()}")
+        serverLog.appendText("\n--- FCC SERVER: PYTHON ENTRYPOINT ---\n")
+        val attempts = listOf(
+            "/bin/bash -lc 'set -x; export PYTHONUNBUFFERED=1 TMPDIR=/tmp; cd /opt/free-claude-code; exec /opt/free-claude-code/.venv/bin/python -u -c \"from free_claude_code.cli.entrypoints import serve; serve()\"'",
+            "/bin/bash -lc 'set -x; export PYTHONUNBUFFERED=1 TMPDIR=/tmp; cd /opt/free-claude-code; exec /usr/local/bin/uv run --project /opt/free-claude-code --no-sync fcc-server'"
+        )
+        var lastCode = "not started"
+        for ((index, shellCommand) in attempts.withIndex()) {
+            serverLog.appendText("\n--- FCC launch strategy ${index + 1} ---\n")
+            val launched = ProcessBuilder(prootCommand(listOf("/bin/bash", "-lc", shellCommand)))
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(serverLog))
+                .apply { environment().putAll(prootEnvironment() + mapOf("PYTHONUNBUFFERED" to "1", "TMPDIR" to "/tmp", "LOGURU_LEVEL" to "DEBUG")) }
+                .start()
+            serverProcess = launched
+            if (!launched.waitFor(5000, TimeUnit.MILLISECONDS) && launched.isAlive) return launched
+            lastCode = launched.exitValue().toString()
+            serverLog.appendText("\nLaunch strategy ${index + 1} exited with code $lastCode\n")
+            serverProcess = null
+        }
+        throw IllegalStateException("FCC завершился после всех способов запуска (последний код $lastCode).\n${readLogTail()}")
     }
 
     fun serverIsAlive(): Boolean = serverProcess?.isAlive == true
