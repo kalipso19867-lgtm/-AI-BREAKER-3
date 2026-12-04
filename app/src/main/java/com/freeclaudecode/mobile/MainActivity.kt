@@ -8,9 +8,11 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.HttpAuthHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -22,6 +24,7 @@ import android.widget.TextView
 import android.widget.Toast
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.SecureRandom
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
@@ -30,7 +33,17 @@ class MainActivity : Activity() {
     private lateinit var progress: ProgressBar
     private lateinit var home: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("fcc_mobile", MODE_PRIVATE) }
     private val serverUrl = "http://127.0.0.1:4096/"
+    private val serverPassword: String by lazy {
+        prefs.getString("server_password", null) ?: ByteArray(32).also {
+            SecureRandom().nextBytes(it)
+        }.let {
+            Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        }.also {
+            prefs.edit().putString("server_password", it).apply()
+        }
+    }
     private var pollCount = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,6 +137,18 @@ class MainActivity : Activity() {
                 progress.visibility = View.GONE
                 status.text = "OpenCode подключён"
             }
+            override fun onReceivedHttpAuthRequest(
+                view: WebView?,
+                authHandler: HttpAuthHandler?,
+                host: String?,
+                realm: String?
+            ) {
+                if (host == "127.0.0.1" || host == "localhost") {
+                    authHandler?.proceed("opencode", serverPassword)
+                } else {
+                    authHandler?.cancel()
+                }
+            }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val target = request?.url?.toString() ?: return false
                 return !target.startsWith("http://127.0.0.1:4096") &&
@@ -140,29 +165,26 @@ class MainActivity : Activity() {
         }
 
         try {
+            val launchScript = "export OPENCODE_SERVER_PASSWORD=$serverPassword; exec /root/.opencode/bin/opencode web --hostname 127.0.0.1 --port 4096"
             val command = Intent("com.termux.RUN_COMMAND").apply {
                 component = ComponentName("com.termux", "com.termux.app.RunCommandService")
                 putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/proot-distro")
                 putStringArrayListExtra(
                     "com.termux.RUN_COMMAND_ARGUMENTS",
-                    arrayListOf(
-                        "login", "ubuntu", "--",
-                        "/root/.opencode/bin/opencode",
-                        "web", "--hostname", "127.0.0.1", "--port", "4096"
-                    )
+                    arrayListOf("login", "ubuntu", "--", "bash", "-lc", launchScript)
                 )
                 putExtra("com.termux.RUN_COMMAND_WORKDIR", "/root")
                 putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
             }
             startService(command)
             startButton.isEnabled = false
-            status.text = "Команда отправлена в Termux. Жду запуска OpenCode…"
+            status.text = "Запускаю OpenCode в Ubuntu. Подключаю защищённую сессию…"
             progress.visibility = View.VISIBLE
             pollCount = 0
             handler.postDelayed({ waitForServer() }, 1500)
         } catch (e: SecurityException) {
             progress.visibility = View.GONE
-            status.text = "Termux запретил запуск извне. Разреши внешние приложения в настройках Termux."
+            status.text = "Termux запретил запуск извне. Включи allow-external-apps=true в настройках Termux."
             startButton.isEnabled = true
         } catch (e: Exception) {
             progress.visibility = View.GONE
@@ -174,14 +196,19 @@ class MainActivity : Activity() {
     private fun waitForServer() {
         Thread {
             val ready = try {
+                val token = Base64.encodeToString(
+                    "opencode:$serverPassword".toByteArray(Charsets.UTF_8),
+                    Base64.NO_WRAP
+                )
                 val connection = (URL(serverUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 1200
                     readTimeout = 1200
                     requestMethod = "GET"
+                    setRequestProperty("Authorization", "Basic $token")
                 }
                 val code = connection.responseCode
                 connection.disconnect()
-                code in 200..499
+                code in 200..399
             } catch (_: Exception) {
                 false
             }
@@ -198,7 +225,7 @@ class MainActivity : Activity() {
                     } else {
                         progress.visibility = View.GONE
                         startButton.isEnabled = true
-                        status.text = "OpenCode не ответил. Проверь, что Ubuntu и OpenCode установлены в Termux."
+                        status.text = "OpenCode не ответил. Проверь Ubuntu и путь /root/.opencode/bin/opencode в Termux."
                     }
                 }
             }
