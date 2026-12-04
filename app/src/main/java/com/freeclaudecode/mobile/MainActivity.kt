@@ -186,8 +186,13 @@ class MainActivity : Activity() {
                 polling = true
                 var ready = false
                 var attempts = 0
-                while (attempts < 90 && !ready) {
+                while (attempts < 45 && !ready) {
                     ready = isServerReady()
+                    if (!ready && !runtime.serverIsAlive()) {
+                        throw IllegalStateException(
+                            "Процесс FCC завершился до открытия Admin-панели.\\n${runtime.readLogTail()}"
+                        )
+                    }
                     if (!ready) {
                         Thread.sleep(1000)
                         attempts++
@@ -200,7 +205,7 @@ class MainActivity : Activity() {
                         status.text = "Сервер запущен. Открываю Admin-панель…"
                         openAdmin()
                     } else {
-                        status.text = "Сервер не ответил. Последние строки лога: ${runtime.readLogTail()}"
+                        status.text = "Сервер не ответил за 45 секунд. ${runtime.readLogTail()}"
                         Toast.makeText(this, "Не удалось запустить FCC", Toast.LENGTH_LONG).show()
                     }
                 }
