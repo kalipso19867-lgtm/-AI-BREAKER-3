@@ -81,6 +81,7 @@ class FccRuntime(private val context: Context) {
 
             File(rootfs, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
             File(rootfs, "etc/hosts").writeText("127.0.0.1 localhost\n::1 localhost\n")
+            verifyRootfsExecutables()
             marker.writeText("FCC-ANDROID-3\n$expectedCommit")
         }
 
