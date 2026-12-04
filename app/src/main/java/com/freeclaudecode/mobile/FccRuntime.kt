@@ -196,11 +196,24 @@ class FccRuntime(private val context: Context) {
         val command = prootCommand(listOf(
             "/bin/bash", "-lc", "exec /usr/local/bin/fcc-server-android"
         ))
+        serverLog.parentFile?.mkdirs()
+        serverLog.writeText("=== FCC server start ${java.time.Instant.now()} ===\\n")
         val builder = ProcessBuilder(command)
             .redirectErrorStream(true)
-            .redirectOutput(serverLog)
+            .redirectOutput(ProcessBuilder.Redirect.appendTo(serverLog))
         builder.environment().putAll(prootEnvironment())
-        return builder.start().also { serverProcess = it }
+        val process = builder.start()
+        serverProcess = process
+        if (!process.waitFor(2500, TimeUnit.MILLISECONDS) && process.isAlive) return process
+        val code = if (process.isAlive) "still running" else process.exitValue().toString()
+        throw IllegalStateException("FCC-процесс завершился сразу (код $code).\\n${readLogTail()}")
+    }
+
+    fun serverIsAlive(): Boolean = serverProcess?.isAlive == true
+
+    fun serverExitCode(): Int? {
+        val p = serverProcess ?: return null
+        return if (p.isAlive) null else runCatching { p.exitValue() }.getOrNull()
     }
 
     @Synchronized
@@ -213,6 +226,15 @@ class FccRuntime(private val context: Context) {
         }
     }
 
-    fun readLogTail(): String =
-        if (serverLog.isFile) serverLog.readLines().takeLast(40).joinToString("\n") else "Лог пока пуст."
+    fun readLogTail(): String {
+        val output = if (serverLog.isFile) {
+            serverLog.readLines().takeLast(80).joinToString("\\n").ifBlank { "Файл лога создан, но FCC ничего не вывел." }
+        } else "Файл лога не создан: PRoot не смог запустить перенаправление вывода."
+        val state = when {
+            serverProcess == null -> "Состояние процесса: не запускался"
+            serverProcess?.isAlive == true -> "Состояние процесса: работает"
+            else -> "Состояние процесса: завершён, код ${serverExitCode()}"
+        }
+        return "$state\\nЛог: ${serverLog.absolutePath}\\n$output"
+    }
 }
