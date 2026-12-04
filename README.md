@@ -8,8 +8,9 @@ This Android APK carries its own PRoot binary and Ubuntu ARM64 root filesystem. 
 - Android-compatible PRoot and loader (Termux PRoot package, prefix rewritten for this app)
 - uv and Python 3.14.10
 - Upstream Free Claude Code source and locked Python dependencies
-- Claude Code CLI, Codex CLI, and OpenCode CLI
 - FCC server bound to 127.0.0.1:8082
+
+On first setup, the app installs Claude Code CLI, Codex CLI and OpenCode CLI from their official vendor installers inside the private Ubuntu environment. The proprietary Claude Code binary is downloaded directly by the app on the device; it is not redistributed inside the APK.
 
 The FCC source tree is retained at `/opt/free-claude-code` inside the app's Ubuntu rootfs. Its upstream license is AGPL-3.0-only; the source and LICENSE file are included in the installed runtime. Upstream: https://github.com/Alishahryar1/free-claude-code
 
@@ -18,7 +19,7 @@ The FCC source tree is retained at `/opt/free-claude-code` inside the app's Ubun
 - Android 8.0+ (API 26+)
 - ARM64 / arm64-v8a
 - Approximately 1 GB of free storage recommended for extraction, Python environment, and working files
-- Internet access for provider use; the Linux runtime and CLI tools are bundled in the APK
+- Internet access during first setup for the CLI installers and during provider use
 
 ## Why applicationId and targetSdk are special
 
@@ -35,7 +36,7 @@ The APK is a debug-signed sideload build. For a public release, configure a priv
 ## Use
 
 1. Install the APK.
-2. Open it and tap **УСТАНОВИТЬ UBUNTU + FREE CLAUDE CODE**. This extracts the bundled Linux runtime; it does not install Termux.
+2. Open it and tap **УСТАНОВИТЬ UBUNTU + FCC + CLI**. This extracts the bundled Linux runtime and installs the coding-agent CLIs inside it; Termux is not needed.
 3. Tap **ЗАПУСТИТЬ FREE CLAUDE CODE**.
 4. Configure provider keys and the selected model in the local Admin panel.
 5. Use the built-in browser session UI or the bundled CLI agents through the FCC launchers.

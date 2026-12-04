@@ -80,7 +80,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
             isIndeterminate = true
         }
-        installButton = makeButton("УСТАНОВИТЬ UBUNTU + FREE CLAUDE CODE") { installRuntime() }
+        installButton = makeButton("УСТАНОВИТЬ UBUNTU + FCC + CLI") { installRuntime() }
         startButton = makeButton("ЗАПУСТИТЬ FREE CLAUDE CODE") { startServer() }
         stopButton = makeButton("ОСТАНОВИТЬ СЕРВЕР") { stopServer() }
         val adminButton = makeButton("ОТКРЫТЬ ADMIN-ПАНЕЛЬ") { openAdmin() }
@@ -153,15 +153,20 @@ class MainActivity : Activity() {
                     }
                 }
                 runOnUiThread {
-                    status.text = "Ubuntu и Free Claude Code установлены внутри приложения."
                     setBusy(false)
                     refreshState()
+                    status.text = if (runtime.areAgentsInstalled()) {
+                        "Ubuntu, FCC, Claude Code, Codex и OpenCode установлены."
+                    } else {
+                        "Ubuntu и FCC установлены. CLI-агенты не все скачались — нажми установку ещё раз."
+                    }
                     Toast.makeText(this, "Установка завершена", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    status.text = "Ошибка установки: ${e.message}"
                     setBusy(false)
+                    refreshState()
+                    status.text = "Ошибка установки CLI или среды: ${e.message}"
                 }
             }
         }.start()
@@ -169,7 +174,7 @@ class MainActivity : Activity() {
 
     private fun startServer() {
         if (!runtime.isInstalled()) {
-            status.text = "Сначала нажми «УСТАНОВИТЬ UBUNTU + FREE CLAUDE CODE»."
+            status.text = "Сначала нажми «УСТАНОВИТЬ UBUNTU + FCC + CLI»."
             return
         }
         if (polling) return
@@ -251,11 +256,15 @@ class MainActivity : Activity() {
 
     private fun refreshState() {
         val installed = runtime.isInstalled()
-        installButton.isEnabled = !installed
+        installButton.isEnabled = !installed || !runtime.areAgentsInstalled()
         startButton.isEnabled = installed
         stopButton.isEnabled = installed
         status.text = if (installed) {
-            "Встроенная Ubuntu ARM64 и Free Claude Code установлены. Termux не требуется."
+            if (runtime.areAgentsInstalled()) {
+                "Ubuntu ARM64, FCC, Claude Code, Codex и OpenCode установлены. Termux не требуется."
+            } else {
+                "Ubuntu и FCC установлены. Нажми установку, чтобы скачать CLI-агенты."
+            }
         } else {
             "Среда ещё не установлена. Нажми кнопку установки."
         }
@@ -264,7 +273,7 @@ class MainActivity : Activity() {
 
     private fun setBusy(busy: Boolean) {
         progress.visibility = if (busy) View.VISIBLE else View.GONE
-        installButton.isEnabled = !busy && !runtime.isInstalled()
+        installButton.isEnabled = !busy && (!runtime.isInstalled() || !runtime.areAgentsInstalled())
         startButton.isEnabled = !busy && runtime.isInstalled()
         stopButton.isEnabled = !busy && runtime.isInstalled()
     }

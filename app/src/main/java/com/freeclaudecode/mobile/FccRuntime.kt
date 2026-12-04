@@ -5,6 +5,7 @@ import android.system.Os
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 class FccRuntime(private val context: Context) {
     private val files = context.filesDir
@@ -16,6 +17,7 @@ class FccRuntime(private val context: Context) {
     private val proot = File(prefix, "bin/proot")
     private val loader = File(prefix, "libexec/proot/loader")
     private val serverLog = File(File(files, "logs"), "fcc-server.log")
+    private val agentLog = File(File(files, "logs"), "agent-install.log")
     private val manifest by lazy {
         JSONObject(context.assets.open("runtime-manifest.json").bufferedReader().use { it.readText() })
     }
@@ -23,64 +25,108 @@ class FccRuntime(private val context: Context) {
     @Volatile private var serverProcess: Process? = null
 
     fun isInstalled(): Boolean =
-        marker.isFile && marker.readText().trim() == "FCC-ANDROID-1\n$expectedCommit" &&
+        marker.isFile && marker.readText().trim() == "FCC-ANDROID-2\n$expectedCommit" &&
             proot.isFile && loader.isFile &&
             File(rootfs, "bin/bash").isFile &&
-            File(rootfs, "opt/free-claude-code/.venv/bin/fcc-server").isFile &&
-            File(rootfs, "root/.local/bin/claude").isFile &&
+            File(rootfs, "opt/free-claude-code/.venv/bin/fcc-server").isFile
+
+    fun areAgentsInstalled(): Boolean =
+        File(rootfs, "root/.local/bin/claude").isFile &&
             File(rootfs, "root/.local/bin/codex").isFile &&
             File(rootfs, "root/.opencode/bin/opencode").isFile
 
     fun install(onProgress: (String, Long) -> Unit = { _, _ -> }) {
-        if (isInstalled()) return
-        val prootHash = manifest.getJSONObject("proot").getString("sha256")
-        val rootfsHash = manifest.getJSONObject("rootfs").getString("sha256")
-        verifyAsset("proot.tar.xz", prootHash)
-        verifyAsset("rootfs.tar.xz", rootfsHash)
+        if (!isInstalled()) {
+            val prootHash = manifest.getJSONObject("proot").getString("sha256")
+            val rootfsHash = manifest.getJSONObject("rootfs").getString("sha256")
+            verifyAsset("proot.tar.xz", prootHash)
+            verifyAsset("rootfs.tar.xz", rootfsHash)
 
-        File(files, "logs").mkdirs()
-        state.mkdirs()
-        tmp.mkdirs()
-        rootfs.deleteRecursively()
-        prefix.deleteRecursively()
-        marker.delete()
+            File(files, "logs").mkdirs()
+            state.mkdirs()
+            tmp.mkdirs()
+            rootfs.deleteRecursively()
+            prefix.deleteRecursively()
+            marker.delete()
 
-        context.assets.open("proot.tar.xz").use { input ->
-            TarExtractor.extractXz(input, files) { bytes -> onProgress("Распаковка PRoot", bytes) }
-        }
-        if (!proot.isFile || !loader.isFile) {
-            throw IllegalStateException("В архиве PRoot отсутствуют обязательные файлы.")
-        }
-        Os.chmod(proot.absolutePath, 0b111101101)
-        Os.chmod(loader.absolutePath, 0b111101101)
-        File(prefix, "libexec/proot/loader32").takeIf { it.isFile }?.let {
-            Os.chmod(it.absolutePath, 0b111101101)
-        }
-
-        context.assets.open("rootfs.tar.xz").use { input ->
-            TarExtractor.extractXz(input, rootfs) { bytes ->
-                onProgress("Распаковка Ubuntu и Free Claude Code", bytes)
+            context.assets.open("proot.tar.xz").use { input ->
+                TarExtractor.extractXz(input, files) { bytes -> onProgress("Распаковка PRoot", bytes) }
             }
+            if (!proot.isFile || !loader.isFile) {
+                throw IllegalStateException("В архиве PRoot отсутствуют обязательные файлы.")
+            }
+            Os.chmod(proot.absolutePath, 0b111101101)
+            Os.chmod(loader.absolutePath, 0b111101101)
+            File(prefix, "libexec/proot/loader32").takeIf { it.isFile }?.let {
+                Os.chmod(it.absolutePath, 0b111101101)
+            }
+
+            context.assets.open("rootfs.tar.xz").use { input ->
+                TarExtractor.extractXz(input, rootfs) { bytes ->
+                    onProgress("Распаковка Ubuntu и Free Claude Code", bytes)
+                }
+            }
+
+            val required = listOf(
+                File(rootfs, "bin/bash"),
+                File(rootfs, "etc/os-release"),
+                File(rootfs, "usr/local/bin/uv"),
+                File(rootfs, "opt/free-claude-code/.venv/bin/fcc-server"),
+                File(rootfs, "opt/free-claude-code/LICENSE"),
+            )
+            val missing = required.filterNot { it.exists() }
+            if (missing.isNotEmpty()) {
+                throw IllegalStateException("Архив неполный: ${missing.joinToString { it.path }}")
+            }
+
+            File(rootfs, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+            File(rootfs, "etc/hosts").writeText("127.0.0.1 localhost\n::1 localhost\n")
+            marker.writeText("FCC-ANDROID-2\n$expectedCommit")
         }
 
-        val required = listOf(
-            File(rootfs, "bin/bash"),
-            File(rootfs, "etc/os-release"),
-            File(rootfs, "usr/local/bin/uv"),
-            File(rootfs, "opt/free-claude-code/.venv/bin/fcc-server"),
-            File(rootfs, "opt/free-claude-code/LICENSE"),
-            File(rootfs, "root/.local/bin/claude"),
-            File(rootfs, "root/.local/bin/codex"),
-            File(rootfs, "root/.opencode/bin/opencode"),
-        )
-        val missing = required.filterNot { it.exists() }
-        if (missing.isNotEmpty()) {
-            throw IllegalStateException("Архив неполный: ${missing.joinToString { it.path }}")
-        }
+        if (!areAgentsInstalled()) installAgents(onProgress)
+    }
 
-        File(rootfs, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
-        File(rootfs, "etc/hosts").writeText("127.0.0.1 localhost\n::1 localhost\n")
-        marker.writeText("FCC-ANDROID-1\n$expectedCommit")
+    private fun installAgents(onProgress: (String, Long) -> Unit) {
+        File(files, "logs").mkdirs()
+        val script = """
+            set -euo pipefail
+            export HOME=/root
+            export PATH=/root/.local/bin:/root/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+            if ! command -v claude >/dev/null 2>&1; then
+              echo '[1/3] Installing Claude Code CLI'
+              curl -fsSL --retry 4 --retry-all-errors https://claude.ai/install.sh | bash
+            fi
+            if ! command -v codex >/dev/null 2>&1; then
+              echo '[2/3] Installing Codex CLI'
+              curl -fsSL --retry 4 --retry-all-errors https://chatgpt.com/codex/install.sh | sh
+            fi
+            if ! command -v opencode >/dev/null 2>&1; then
+              echo '[3/3] Installing OpenCode CLI'
+              curl -fsSL --retry 4 --retry-all-errors https://opencode.ai/v2/install | bash
+            fi
+            command -v claude
+            command -v codex
+            command -v opencode
+            claude --version
+            codex --version
+            opencode --version
+        """.trimIndent()
+        val process = ProcessBuilder(prootCommand(listOf("/bin/bash", "-lc", script)))
+            .apply { environment().putAll(prootEnvironment()) }
+            .redirectErrorStream(true)
+            .redirectOutput(agentLog)
+            .start()
+        onProgress("Установка Claude Code, Codex и OpenCode (нужен интернет)", 0)
+        if (!process.waitFor(15, TimeUnit.MINUTES)) {
+            process.destroyForcibly()
+            throw IllegalStateException("Установка CLI превысила 15 минут. Лог: ${agentLog.absolutePath}")
+        }
+        if (process.exitValue() != 0 || !areAgentsInstalled()) {
+            val tail = if (agentLog.isFile) agentLog.readLines().takeLast(25).joinToString("\n") else "лог пуст"
+            throw IllegalStateException("Не все CLI-агенты установились. $tail")
+        }
+        onProgress("Claude Code, Codex и OpenCode установлены", 0)
     }
 
     private fun verifyAsset(name: String, expected: String) {
@@ -99,42 +145,45 @@ class FccRuntime(private val context: Context) {
         }
     }
 
+    private fun prootCommand(guestCommand: List<String>): List<String> = listOf(
+        proot.absolutePath,
+        "--kill-on-exit",
+        "--link2symlink",
+        "-0",
+        "-r", rootfs.absolutePath,
+        "-b", "/dev",
+        "-b", "/proc",
+        "-b", "/sys",
+        "-b", "${tmp.absolutePath}:/tmp",
+        "-w", "/root",
+    ) + guestCommand
+
+    private fun prootEnvironment(): Map<String, String> = mapOf(
+        "PROOT_TMP_DIR" to tmp.absolutePath,
+        "PROOT_NO_SECCOMP" to "1",
+        "PROOT_LOADER" to "/data/data/com.fccapp/files/usr/libexec/proot/loader",
+        "HOME" to "/root",
+        "HOST" to "127.0.0.1",
+        "PORT" to "8082",
+        "TERM" to "xterm-256color",
+        "LANG" to "C.UTF-8",
+        "PATH" to "/root/.local/bin:/root/.opencode/bin:/usr/local/bin:/usr/bin:/bin",
+        "UV_NO_PROGRESS" to "1",
+    )
+
     @Synchronized
     fun start(): Process {
         serverProcess?.takeIf { it.isAlive }?.let { return it }
         if (!isInstalled()) throw IllegalStateException("Сначала установи Ubuntu и FCC.")
         tmp.mkdirs()
         serverLog.parentFile?.mkdirs()
-        val packagePrefix = "/data/data/com.fccapp/files/usr"
-        val command = listOf(
-            proot.absolutePath,
-            "--kill-on-exit",
-            "--link2symlink",
-            "-0",
-            "-r", rootfs.absolutePath,
-            "-b", "/dev",
-            "-b", "/proc",
-            "-b", "/sys",
-            "-b", "${tmp.absolutePath}:/tmp",
-            "-w", "/root",
-            "/bin/bash", "-lc",
-            "exec /usr/local/bin/fcc-server-android"
-        )
+        val command = prootCommand(listOf(
+            "/bin/bash", "-lc", "exec /usr/local/bin/fcc-server-android"
+        ))
         val builder = ProcessBuilder(command)
             .redirectErrorStream(true)
             .redirectOutput(serverLog)
-        builder.environment().apply {
-            put("PROOT_TMP_DIR", tmp.absolutePath)
-            put("PROOT_NO_SECCOMP", "1")
-            put("PROOT_LOADER", "$packagePrefix/libexec/proot/loader")
-            put("HOME", "/root")
-            put("HOST", "127.0.0.1")
-            put("PORT", "8082")
-            put("TERM", "xterm-256color")
-            put("LANG", "C.UTF-8")
-            put("PATH", "/root/.local/bin:/root/.opencode/bin:/usr/local/bin:/usr/bin:/bin")
-            put("UV_NO_PROGRESS", "1")
-        }
+        builder.environment().putAll(prootEnvironment())
         return builder.start().also { serverProcess = it }
     }
 
@@ -144,9 +193,7 @@ class FccRuntime(private val context: Context) {
         serverProcess = null
         if (process != null && process.isAlive) {
             process.destroy()
-            if (!process.waitFor(8, java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly()
-            }
+            if (!process.waitFor(8, TimeUnit.SECONDS)) process.destroyForcibly()
         }
     }
 

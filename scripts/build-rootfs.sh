@@ -87,22 +87,6 @@ LAUNCHER
     rm -rf .git /root/.cache/uv
   '
 
-echo "Installing the coding-agent CLIs used with FCC"
-sudo chroot "$ROOTFS" /usr/bin/env -i HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
-  CI=1 TERM=dumb LANG=C.UTF-8 bash -lc '
-    set -e
-    curl -fsSL --retry 4 --retry-all-errors https://claude.ai/install.sh | bash
-    curl -fsSL --retry 4 --retry-all-errors https://chatgpt.com/codex/install.sh | bash
-    curl -fsSL --retry 4 --retry-all-errors https://opencode.ai/v2/install | bash
-    export PATH=/root/.local/bin:/root/.opencode/bin:$PATH
-    command -v claude
-    command -v codex
-    command -v opencode
-    claude --version
-    codex --version
-    opencode --version
-  '
-
 echo "Smoke-testing FCC server"
 sudo chroot "$ROOTFS" /usr/bin/env -i HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
   HOST=127.0.0.1 PORT=8082 LANG=C.UTF-8 /usr/local/bin/fcc-server-android \
