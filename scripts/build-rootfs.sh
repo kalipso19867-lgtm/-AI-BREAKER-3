@@ -81,7 +81,7 @@ export HOST=127.0.0.1
 export PORT=8082
 export FCC_OPEN_BROWSER=false
 export HOME=/root
-export PATH=/root/.local/bin:/root/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+export PATH=/root/.local/bin:/root/.opencode/bin:/opt/free-claude-code/.venv/bin:/usr/local/bin:/usr/bin:/bin
 cd /opt/free-claude-code
 exec /opt/free-claude-code/.venv/bin/fcc-server
 LAUNCHER
