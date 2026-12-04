@@ -193,20 +193,51 @@ class FccRuntime(private val context: Context) {
         if (!isInstalled()) throw IllegalStateException("Сначала установи Ubuntu и FCC.")
         tmp.mkdirs()
         serverLog.parentFile?.mkdirs()
-        val command = prootCommand(listOf(
-            "/bin/bash", "-lc", "exec /usr/local/bin/fcc-server-android"
-        ))
-        serverLog.parentFile?.mkdirs()
-        serverLog.writeText("=== FCC server start ${java.time.Instant.now()} ===\\n")
-        val builder = ProcessBuilder(command)
+        serverLog.writeText("=== FCC diagnostics ${java.time.Instant.now()} ===\n")
+
+        fun runCheck(label: String, command: List<String>, timeout: Long): Int {
+            serverLog.appendText("\n--- $label ---\n")
+            val p = ProcessBuilder(command)
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(serverLog))
+                .apply { environment().putAll(prootEnvironment()) }
+                .start()
+            if (!p.waitFor(timeout, TimeUnit.SECONDS)) {
+                p.destroyForcibly()
+                serverLog.appendText("\n$label timed out after $timeout seconds\n")
+                return -999
+            }
+            val code = p.exitValue()
+            serverLog.appendText("\n$label exit=$code\n")
+            return code
+        }
+
+        val prootVersion = runCheck("PROOT VERSION", listOf(proot.absolutePath, "--version"), 10)
+        if (prootVersion != 0) {
+            throw IllegalStateException("Не запускается сам PRoot (код $prootVersion).\n${readLogTail()}")
+        }
+
+        val smoke = runCheck(
+            "UBUNTU SHELL PREFLIGHT",
+            prootCommand(listOf("/bin/bash", "-lc",
+                "set -x; echo PRoot-shell-OK; id -u; uname -s; ls -l /usr/local/bin/fcc-server-android /opt/free-claude-code/.venv/bin/fcc-server; test -x /usr/local/bin/fcc-server-android")),
+            20
+        )
+        if (smoke != 0) {
+            throw IllegalStateException("PRoot запускается, но Ubuntu-команда не прошла проверку (код $smoke).\n${readLogTail()}")
+        }
+
+        serverLog.appendText("\n--- FCC SERVER ---\n")
+        val command = prootCommand(listOf("/bin/bash", "-lc", "set -x; exec /usr/local/bin/fcc-server-android"))
+        val process = ProcessBuilder(command)
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(serverLog))
-        builder.environment().putAll(prootEnvironment())
-        val process = builder.start()
-        serverProcess = process
-        if (!process.waitFor(2500, TimeUnit.MILLISECONDS) && process.isAlive) return process
-        val code = if (process.isAlive) "still running" else process.exitValue().toString()
-        throw IllegalStateException("FCC-процесс завершился сразу (код $code).\\n${readLogTail()}")
+        process.environment().putAll(prootEnvironment())
+        val launched = process.start()
+        serverProcess = launched
+        if (!launched.waitFor(2500, TimeUnit.MILLISECONDS) && launched.isAlive) return launched
+        val code = if (launched.isAlive) "still running" else launched.exitValue().toString()
+        throw IllegalStateException("FCC завершился сразу (код $code).\n${readLogTail()}")
     }
 
     fun serverIsAlive(): Boolean = serverProcess?.isAlive == true
