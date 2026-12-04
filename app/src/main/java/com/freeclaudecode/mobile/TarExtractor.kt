@@ -13,7 +13,7 @@ object TarExtractor {
         destination.mkdirs()
         val counter = CountingInputStream(input)
         val directories = mutableListOf<Pair<File, Int>>()
-        val hardLinks = mutableListOf<Pair<File, String>>()
+        val hardLinks = mutableListOf<Triple<File, String, Int>>()
         var entries = 0L
         XZCompressorInputStream(counter).use { xz ->
             TarArchiveInputStream(xz).use { tar ->
@@ -33,7 +33,7 @@ object TarExtractor {
                         }
                         entry.isLink -> {
                             target.parentFile?.mkdirs()
-                            hardLinks += target to entry.linkName
+                            hardLinks += Triple(target, entry.linkName, entry.mode)
                         }
                         entry.isFile -> {
                             target.parentFile?.mkdirs()
@@ -46,7 +46,7 @@ object TarExtractor {
                 }
             }
         }
-        hardLinks.forEach { (target, linkName) ->
+        hardLinks.forEach { (target, linkName, mode) ->
             val source = safeTarget(destination, linkName)
             if (source != null && source.exists()) {
                 target.parentFile?.mkdirs()
@@ -55,6 +55,7 @@ object TarExtractor {
                         if (source.isFile) source.copyTo(target, overwrite = true)
                     }
             }
+            if (target.exists()) Os.chmod(target.absolutePath, mode and 0x1ff)
         }
         directories.sortedByDescending { it.first.absolutePath.length }.forEach { (dir, mode) ->
             runCatching { Os.chmod(dir.absolutePath, mode and 0x1ff) }
