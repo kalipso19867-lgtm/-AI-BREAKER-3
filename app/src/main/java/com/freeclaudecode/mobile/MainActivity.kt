@@ -1,8 +1,13 @@
 package com.freeclaudecode.mobile
 
 import android.app.Activity
-import android.os.Bundle
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -11,19 +16,22 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity() {
-    private lateinit var address: EditText
     private lateinit var web: WebView
-    private lateinit var progress: ProgressBar
     private lateinit var status: TextView
+    private lateinit var startButton: Button
+    private lateinit var progress: ProgressBar
     private lateinit var home: LinearLayout
-    private val prefs by lazy { getSharedPreferences("fcc_mobile", MODE_PRIVATE) }
+    private val handler = Handler(Looper.getMainLooper())
+    private val serverUrl = "http://127.0.0.1:4096/"
+    private var pollCount = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,9 +39,6 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.rgb(13, 17, 28)
         buildInterface()
         configureWebView()
-        val saved = prefs.getString("server", "") ?: ""
-        address.setText(saved)
-        if (saved.isNotBlank()) connect(saved)
     }
 
     private fun buildInterface() {
@@ -43,68 +48,62 @@ class MainActivity : Activity() {
         }
         val header = TextView(this).apply {
             text = "FREE CLAUDE CODE"
-            textSize = 21f
+            textSize = 22f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(20, 18, 20, 6)
+            setPadding(20, 20, 20, 5)
         }
         val caption = TextView(this).apply {
-            text = "MOBILE CONSOLE • FCC SERVER"
+            text = "LOCAL AI WORKSPACE • OPENCODE"
             textSize = 11f
             setTextColor(Color.rgb(76, 205, 180))
-            setPadding(20, 0, 20, 14)
+            setPadding(20, 0, 20, 16)
         }
         home = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 8, 16, 12)
+            setPadding(18, 12, 18, 12)
         }
-        address = EditText(this).apply {
-            hint = "Адрес FCC-сервера, например http://192.168.1.10:port"
-            setSingleLine(true)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.LTGRAY)
-            setSelectAllOnFocus(false)
+        startButton = Button(this).apply {
+            text = "ЗАПУСТИТЬ ДВИЖОК"
+            setOnClickListener { startOpenCode() }
         }
-        val connect = Button(this).apply {
-            text = "ПОДКЛЮЧИТЬСЯ"
-            setOnClickListener {
-                val url = address.text.toString().trim().trimEnd('/')
-                if (!(url.startsWith("https://") || url.startsWith("http://"))) {
-                    Toast.makeText(this@MainActivity, "Укажите адрес http:// или https://", Toast.LENGTH_LONG).show()
-                } else {
-                    prefs.edit().putString("server", url).apply()
-                    connect(url)
-                }
-            }
+        val openButton = Button(this).apply {
+            text = "ОТКРЫТЬ ИНТЕРФЕЙС"
+            setOnClickListener { openLocalInterface() }
         }
         status = TextView(this).apply {
-            text = "Введите адрес компьютера или сервера, на котором запущен FCC (fcc-server)."
+            text = "Готово к запуску. Нажми кнопку — приложение запустит OpenCode в твоём Ubuntu через Termux."
             textSize = 14f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 12, 4, 8)
+            setPadding(4, 16, 4, 12)
         }
-        home.addView(address, matchWrap())
-        home.addView(connect, matchWrap())
-        home.addView(status, matchWrap())
-
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             visibility = View.GONE
             isIndeterminate = true
         }
+        home.addView(startButton, matchWrap())
+        home.addView(openButton, matchWrap())
+        home.addView(status, matchWrap())
+
         web = WebView(this).apply { visibility = View.GONE }
         root.addView(header, matchWrap())
         root.addView(caption, matchWrap())
         root.addView(home, matchWrap())
         root.addView(progress, matchWrap())
         root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(8, 4, 8, 8)
             setBackgroundColor(Color.rgb(20, 25, 39))
         }
-        footer.addView(navButton("АДМИН") { web.visibility = View.VISIBLE; home.visibility = View.GONE; web.loadUrl(currentServer()) }, LinearLayout.LayoutParams(0, 48, 1f))
-        footer.addView(navButton("API DOCS") { openPage("/docs") }, LinearLayout.LayoutParams(0, 48, 1f))
-        footer.addView(navButton("НАСТРОЙКИ") { web.visibility = View.GONE; home.visibility = View.VISIBLE }, LinearLayout.LayoutParams(0, 48, 1f))
+        footer.addView(navButton("ГЛАВНАЯ") {
+            web.visibility = View.GONE
+            home.visibility = View.VISIBLE
+        }, LinearLayout.LayoutParams(0, 48, 1f))
+        footer.addView(navButton("ОБНОВИТЬ") {
+            if (web.visibility == View.VISIBLE) web.reload() else openLocalInterface()
+        }, LinearLayout.LayoutParams(0, 48, 1f))
         root.addView(footer, matchWrap())
         setContentView(root)
     }
@@ -119,42 +118,111 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
-                status.text = "Подключение: $url"
+                status.text = "Открываю локальный интерфейс…"
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 progress.visibility = View.GONE
-                status.text = "Подключено"
+                status.text = "OpenCode подключён"
             }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val target = request?.url?.toString() ?: return false
-                val base = currentServer()
-                return !(target.startsWith(base) || target.startsWith("about:blank"))
+                return !target.startsWith("http://127.0.0.1:4096") &&
+                    !target.startsWith("http://localhost:4096")
             }
         }
     }
 
-    private fun connect(url: String) {
-        web.visibility = View.VISIBLE
-        home.visibility = View.GONE
-        web.loadUrl(url)
-    }
-
-    private fun currentServer(): String = address.text.toString().trim().trimEnd('/')
-
-    private fun openPage(path: String) {
-        val base = currentServer()
-        if (base.isBlank()) {
-            Toast.makeText(this, "Сначала укажите адрес FCC-сервера", Toast.LENGTH_SHORT).show()
+    private fun startOpenCode() {
+        if (!isPackageInstalled("com.termux")) {
+            status.text = "Не найден Termux. Установи Termux и снова нажми запуск."
+            Toast.makeText(this, "Сначала установи Termux", Toast.LENGTH_LONG).show()
             return
         }
+
+        try {
+            val command = Intent("com.termux.RUN_COMMAND").apply {
+                component = ComponentName("com.termux", "com.termux.app.RunCommandService")
+                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/proot-distro")
+                putStringArrayListExtra(
+                    "com.termux.RUN_COMMAND_ARGUMENTS",
+                    arrayListOf(
+                        "login", "ubuntu", "--",
+                        "/root/.opencode/bin/opencode",
+                        "web", "--hostname", "127.0.0.1", "--port", "4096"
+                    )
+                )
+                putExtra("com.termux.RUN_COMMAND_WORKDIR", "/root")
+                putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            }
+            startService(command)
+            startButton.isEnabled = false
+            status.text = "Команда отправлена в Termux. Жду запуска OpenCode…"
+            progress.visibility = View.VISIBLE
+            pollCount = 0
+            handler.postDelayed({ waitForServer() }, 1500)
+        } catch (e: SecurityException) {
+            progress.visibility = View.GONE
+            status.text = "Termux запретил запуск извне. Разреши внешние приложения в настройках Termux."
+            startButton.isEnabled = true
+        } catch (e: Exception) {
+            progress.visibility = View.GONE
+            status.text = "Не удалось запустить Termux: ${e.message}"
+            startButton.isEnabled = true
+        }
+    }
+
+    private fun waitForServer() {
+        Thread {
+            val ready = try {
+                val connection = (URL(serverUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 1200
+                    readTimeout = 1200
+                    requestMethod = "GET"
+                }
+                val code = connection.responseCode
+                connection.disconnect()
+                code in 200..499
+            } catch (_: Exception) {
+                false
+            }
+            runOnUiThread {
+                if (ready) {
+                    progress.visibility = View.GONE
+                    startButton.isEnabled = true
+                    status.text = "Движок запущен. Открываю интерфейс…"
+                    openLocalInterface()
+                } else {
+                    pollCount++
+                    if (pollCount < 30) {
+                        handler.postDelayed({ waitForServer() }, 1500)
+                    } else {
+                        progress.visibility = View.GONE
+                        startButton.isEnabled = true
+                        status.text = "OpenCode не ответил. Проверь, что Ubuntu и OpenCode установлены в Termux."
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun openLocalInterface() {
         home.visibility = View.GONE
         web.visibility = View.VISIBLE
-        web.loadUrl(base + path)
+        web.loadUrl(serverUrl)
+    }
+
+    private fun isPackageInstalled(packageName: String): Boolean {
+        return try {
+            packageManager.getPackageInfo(packageName, PackageManager.GET_ACTIVITIES)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
     }
 
     private fun navButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
-        textSize = 10f
+        textSize = 11f
         setOnClickListener { action() }
     }
 
@@ -163,15 +231,20 @@ class MainActivity : Activity() {
         ViewGroup.LayoutParams.WRAP_CONTENT
     )
 
+    @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
         if (::web.isInitialized && web.visibility == View.VISIBLE && web.canGoBack()) {
             web.goBack()
+        } else if (::web.isInitialized && web.visibility == View.VISIBLE) {
+            web.visibility = View.GONE
+            home.visibility = View.VISIBLE
         } else {
             super.onBackPressed()
         }
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }
