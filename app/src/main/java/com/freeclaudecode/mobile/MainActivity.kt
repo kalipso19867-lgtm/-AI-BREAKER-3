@@ -2,7 +2,9 @@ package com.freeclaudecode.mobile
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -133,7 +135,9 @@ class MainActivity : Activity() {
             }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
-                return uri.host != "127.0.0.1" || uri.port != 8082
+                if (uri.host == "127.0.0.1" && uri.port == 8082) return false
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri.toString()))) }
+                return true
             }
         }
     }
@@ -176,12 +180,13 @@ class MainActivity : Activity() {
                 if (!isServerReady()) runtime.start()
                 polling = true
                 var ready = false
-                repeat(90) {
-                    if (isServerReady()) {
-                        ready = true
-                        return@repeat
+                var attempts = 0
+                while (attempts < 90 && !ready) {
+                    ready = isServerReady()
+                    if (!ready) {
+                        Thread.sleep(1000)
+                        attempts++
                     }
-                    Thread.sleep(1000)
                 }
                 polling = false
                 runOnUiThread {
@@ -190,7 +195,7 @@ class MainActivity : Activity() {
                         status.text = "Сервер запущен. Открываю Admin-панель…"
                         openAdmin()
                     } else {
-                        status.text = "Сервер не ответил. Открой логи установки или проверь подключение."
+                        status.text = "Сервер не ответил. Последние строки лога: ${runtime.readLogTail()}"
                         Toast.makeText(this, "Не удалось запустить FCC", Toast.LENGTH_LONG).show()
                     }
                 }

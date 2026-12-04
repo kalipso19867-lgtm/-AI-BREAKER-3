@@ -4,7 +4,6 @@ import android.content.Context
 import android.system.Os
 import org.json.JSONObject
 import java.io.File
-import java.io.FileInputStream
 import java.security.MessageDigest
 
 class FccRuntime(private val context: Context) {
@@ -17,27 +16,31 @@ class FccRuntime(private val context: Context) {
     private val proot = File(prefix, "bin/proot")
     private val loader = File(prefix, "libexec/proot/loader")
     private val serverLog = File(File(files, "logs"), "fcc-server.log")
+    private val manifest by lazy {
+        JSONObject(context.assets.open("runtime-manifest.json").bufferedReader().use { it.readText() })
+    }
+    private val expectedCommit by lazy { manifest.getString("fccCommit") }
     @Volatile private var serverProcess: Process? = null
 
     fun isInstalled(): Boolean =
-        marker.isFile && proot.isFile && loader.isFile &&
+        marker.isFile && marker.readText().trim() == "FCC-ANDROID-1\n$expectedCommit" &&
+            proot.isFile && loader.isFile &&
             File(rootfs, "bin/bash").isFile &&
             File(rootfs, "opt/free-claude-code/.venv/bin/fcc-server").isFile
 
     fun install(onProgress: (String, Long) -> Unit = { _, _ -> }) {
         if (isInstalled()) return
+        val prootHash = manifest.getJSONObject("proot").getString("sha256")
+        val rootfsHash = manifest.getJSONObject("rootfs").getString("sha256")
+        verifyAsset("proot.tar.xz", prootHash)
+        verifyAsset("rootfs.tar.xz", rootfsHash)
+
         File(files, "logs").mkdirs()
         state.mkdirs()
         tmp.mkdirs()
         rootfs.deleteRecursively()
         prefix.deleteRecursively()
         marker.delete()
-
-        val manifest = JSONObject(
-            context.assets.open("runtime-manifest.json").bufferedReader().use { it.readText() }
-        )
-        verifyAsset("proot.tar.xz", manifest.getJSONObject("proot").getString("sha256"))
-        verifyAsset("rootfs.tar.xz", manifest.getJSONObject("rootfs").getString("sha256"))
 
         context.assets.open("proot.tar.xz").use { input ->
             TarExtractor.extractXz(input, files) { bytes -> onProgress("Распаковка PRoot", bytes) }
@@ -52,7 +55,9 @@ class FccRuntime(private val context: Context) {
         }
 
         context.assets.open("rootfs.tar.xz").use { input ->
-            TarExtractor.extractXz(input, rootfs) { bytes -> onProgress("Распаковка Ubuntu и Free Claude Code", bytes) }
+            TarExtractor.extractXz(input, rootfs) { bytes ->
+                onProgress("Распаковка Ubuntu и Free Claude Code", bytes)
+            }
         }
 
         val required = listOf(
@@ -67,13 +72,9 @@ class FccRuntime(private val context: Context) {
             throw IllegalStateException("Архив неполный: ${missing.joinToString { it.path }}")
         }
 
-        val resolver = File(rootfs, "etc/resolv.conf")
-        resolver.parentFile?.mkdirs()
-        resolver.writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+        File(rootfs, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
         File(rootfs, "etc/hosts").writeText("127.0.0.1 localhost\n::1 localhost\n")
-        marker.writeText(
-            "FCC-ANDROID-1\n" + manifest.getString("fccCommit") + "\n"
-        )
+        marker.writeText("FCC-ANDROID-1\n$expectedCommit")
     }
 
     private fun verifyAsset(name: String, expected: String) {
