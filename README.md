@@ -1,6 +1,6 @@
 # Free Claude Code — Standalone Android (ARM64)
 
-This branch builds an Android APK that carries its own PRoot binary and Ubuntu ARM64 root filesystem. It does **not** call or require Termux. The app extracts the bundled runtime into its private app storage and starts the upstream Free Claude Code server there.
+This Android APK carries its own PRoot binary and Ubuntu ARM64 root filesystem. It does **not** call or require Termux. The app extracts the bundled runtime into its private app storage and starts the upstream Free Claude Code server there.
 
 ## Included runtime
 
@@ -8,7 +8,8 @@ This branch builds an Android APK that carries its own PRoot binary and Ubuntu A
 - Android-compatible PRoot and loader (Termux PRoot package, prefix rewritten for this app)
 - uv and Python 3.14.10
 - Upstream Free Claude Code source and locked Python dependencies
-- FCC server wrapper bound to 127.0.0.1:8082
+- Claude Code CLI, Codex CLI, and OpenCode CLI
+- FCC server bound to 127.0.0.1:8082
 
 The FCC source tree is retained at `/opt/free-claude-code` inside the app's Ubuntu rootfs. Its upstream license is AGPL-3.0-only; the source and LICENSE file are included in the installed runtime. Upstream: https://github.com/Alishahryar1/free-claude-code
 
@@ -17,7 +18,7 @@ The FCC source tree is retained at `/opt/free-claude-code` inside the app's Ubun
 - Android 8.0+ (API 26+)
 - ARM64 / arm64-v8a
 - Approximately 1 GB of free storage recommended for extraction, Python environment, and working files
-- Internet access during provider use; the prebuilt runtime itself is bundled in the APK
+- Internet access for provider use; the Linux runtime and CLI tools are bundled in the APK
 
 ## Why applicationId and targetSdk are special
 
@@ -37,17 +38,18 @@ The APK is a debug-signed sideload build. For a public release, configure a priv
 2. Open it and tap **УСТАНОВИТЬ UBUNTU + FREE CLAUDE CODE**. This extracts the bundled Linux runtime; it does not install Termux.
 3. Tap **ЗАПУСТИТЬ FREE CLAUDE CODE**.
 4. Configure provider keys and the selected model in the local Admin panel.
-5. The Admin panel is served locally at `http://127.0.0.1:8082/admin`.
+5. Use the built-in browser session UI or the bundled CLI agents through the FCC launchers.
+6. The Admin panel is served locally at `http://127.0.0.1:8082/admin`.
 
 No API keys are baked into the APK. Enter them only in the local Admin UI.
 
 ## Limitations
 
 - This is an ARM64 build; it will not run on x86-only Android devices.
-- The Linux runtime is bundled in the APK, but extracted to app-private storage on first launch. Android apps cannot execute an entire Ubuntu filesystem directly from compressed APK assets.
+- The Linux runtime is bundled in the APK, then extracted to app-private storage on first launch.
 - Android may stop background processes under memory or battery pressure. Keep the app open during long agent sessions.
-- This build bundles the FCC server. Coding-agent CLIs (Claude Code, Codex, OpenCode) are separate tools and are not claimed to be preinstalled by this APK version.
+- Provider accounts, OAuth authorizations, and API keys still need to be configured by the user in FCC; the APK cannot supply those credentials.
 
 ## Licenses
 
-Free Claude Code is licensed under AGPL-3.0-only by its upstream author. The complete upstream source and LICENSE are included inside the Ubuntu image. PRoot and its Termux dependencies retain their upstream licenses and notices in their respective package files.
+Free Claude Code is licensed under AGPL-3.0-only by its upstream author. The complete upstream source and LICENSE are included inside the Ubuntu image. PRoot and other bundled components retain their upstream licenses and notices.

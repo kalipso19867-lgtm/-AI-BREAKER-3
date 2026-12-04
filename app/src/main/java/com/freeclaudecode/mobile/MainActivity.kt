@@ -59,7 +59,7 @@ class MainActivity : Activity() {
             setPadding(20, 18, 20, 4)
         }
         val subtitle = TextView(this).apply {
-            text = "UBUNTU ARM64 • PYTHON 3.14.10 • LOCAL AI SERVER"
+            text = "UBUNTU ARM64 • FCC • CLAUDE CODE • CODEX • OPENCODE"
             textSize = 10f
             setTextColor(Color.rgb(76, 205, 180))
             setPadding(20, 0, 20, 14)

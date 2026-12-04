@@ -26,7 +26,10 @@ class FccRuntime(private val context: Context) {
         marker.isFile && marker.readText().trim() == "FCC-ANDROID-1\n$expectedCommit" &&
             proot.isFile && loader.isFile &&
             File(rootfs, "bin/bash").isFile &&
-            File(rootfs, "opt/free-claude-code/.venv/bin/fcc-server").isFile
+            File(rootfs, "opt/free-claude-code/.venv/bin/fcc-server").isFile &&
+            File(rootfs, "root/.local/bin/claude").isFile &&
+            File(rootfs, "root/.local/bin/codex").isFile &&
+            File(rootfs, "root/.opencode/bin/opencode").isFile
 
     fun install(onProgress: (String, Long) -> Unit = { _, _ -> }) {
         if (isInstalled()) return
@@ -66,6 +69,9 @@ class FccRuntime(private val context: Context) {
             File(rootfs, "usr/local/bin/uv"),
             File(rootfs, "opt/free-claude-code/.venv/bin/fcc-server"),
             File(rootfs, "opt/free-claude-code/LICENSE"),
+            File(rootfs, "root/.local/bin/claude"),
+            File(rootfs, "root/.local/bin/codex"),
+            File(rootfs, "root/.opencode/bin/opencode"),
         )
         val missing = required.filterNot { it.exists() }
         if (missing.isNotEmpty()) {
@@ -126,7 +132,7 @@ class FccRuntime(private val context: Context) {
             put("PORT", "8082")
             put("TERM", "xterm-256color")
             put("LANG", "C.UTF-8")
-            put("PATH", "/usr/local/bin:/usr/bin:/bin")
+            put("PATH", "/root/.local/bin:/root/.opencode/bin:/usr/local/bin:/usr/bin:/bin")
             put("UV_NO_PROGRESS", "1")
         }
         return builder.start().also { serverProcess = it }
