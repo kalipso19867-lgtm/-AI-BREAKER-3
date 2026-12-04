@@ -25,7 +25,7 @@ class FccRuntime(private val context: Context) {
     @Volatile private var serverProcess: Process? = null
 
     fun isInstalled(): Boolean =
-        marker.isFile && marker.readText().trim() == "FCC-ANDROID-2\n$expectedCommit" &&
+        marker.isFile && marker.readText().trim() == "FCC-ANDROID-3\n$expectedCommit" &&
             proot.isFile && loader.isFile &&
             File(rootfs, "bin/bash").isFile &&
             File(rootfs, "opt/free-claude-code/.venv/bin/fcc-server").isFile
@@ -81,10 +81,24 @@ class FccRuntime(private val context: Context) {
 
             File(rootfs, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
             File(rootfs, "etc/hosts").writeText("127.0.0.1 localhost\n::1 localhost\n")
-            marker.writeText("FCC-ANDROID-2\n$expectedCommit")
+            marker.writeText("FCC-ANDROID-3\n$expectedCommit")
         }
 
         if (!areAgentsInstalled()) installAgents(onProgress)
+    }
+
+
+    private fun verifyRootfsExecutables() {
+        val check = "test -x /usr/bin/id && test -x /usr/bin/uname && /usr/bin/id >/dev/null && /usr/bin/uname -s"
+        val process = ProcessBuilder(prootCommand(listOf("/bin/bash", "-lc", check)))
+            .apply { environment().putAll(prootEnvironment()) }
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        if (!process.waitFor(30, TimeUnit.SECONDS) || process.exitValue() != 0) {
+            process.destroyForcibly()
+            throw IllegalStateException("Проверка исполняемых файлов Ubuntu не пройдена: $output")
+        }
     }
 
     private fun installAgents(onProgress: (String, Long) -> Unit) {
