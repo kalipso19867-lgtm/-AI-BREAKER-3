@@ -165,6 +165,7 @@ class FccRuntime(private val context: Context) {
         "HOME" to "/root",
         "HOST" to "127.0.0.1",
         "PORT" to "8082",
+        "FCC_OPEN_BROWSER" to "false",
         "TERM" to "xterm-256color",
         "LANG" to "C.UTF-8",
         "PATH" to "/root/.local/bin:/root/.opencode/bin:/usr/local/bin:/usr/bin:/bin",
