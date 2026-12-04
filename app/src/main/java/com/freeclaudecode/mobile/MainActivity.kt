@@ -1,18 +1,14 @@
 package com.freeclaudecode.mobile
 
 import android.app.Activity
-import android.content.ComponentName
-import android.content.Intent
-import android.content.pm.PackageManager
+import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.HttpAuthHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -20,102 +16,101 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.SecureRandom
 
 class MainActivity : Activity() {
-    private lateinit var web: WebView
     private lateinit var status: TextView
-    private lateinit var startButton: Button
     private lateinit var progress: ProgressBar
-    private lateinit var home: LinearLayout
+    private lateinit var installButton: Button
+    private lateinit var startButton: Button
+    private lateinit var stopButton: Button
+    private lateinit var web: WebView
+    private lateinit var home: ScrollView
     private val handler = Handler(Looper.getMainLooper())
-    private val prefs by lazy { getSharedPreferences("fcc_mobile", MODE_PRIVATE) }
-    private val serverUrl = "http://127.0.0.1:4096/"
-    private val serverPassword: String by lazy {
-        prefs.getString("server_password", null) ?: ByteArray(32).also {
-            SecureRandom().nextBytes(it)
-        }.let {
-            Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        }.also {
-            prefs.edit().putString("server_password", it).apply()
-        }
-    }
-    private var pollCount = 0
+    private val runtime by lazy { FccRuntime(this) }
+    private val adminUrl = "http://127.0.0.1:8082/admin"
+    @Volatile private var polling = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(13, 17, 28)
         window.navigationBarColor = Color.rgb(13, 17, 28)
-        buildInterface()
+        buildUi()
         configureWebView()
+        refreshState()
     }
 
-    private fun buildInterface() {
+    private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(13, 17, 28))
         }
         val header = TextView(this).apply {
             text = "FREE CLAUDE CODE"
-            textSize = 22f
+            textSize = 23f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(20, 20, 20, 5)
+            setPadding(20, 18, 20, 4)
         }
-        val caption = TextView(this).apply {
-            text = "LOCAL AI WORKSPACE • OPENCODE"
-            textSize = 11f
+        val subtitle = TextView(this).apply {
+            text = "UBUNTU ARM64 • PYTHON 3.14.10 • LOCAL AI SERVER"
+            textSize = 10f
             setTextColor(Color.rgb(76, 205, 180))
-            setPadding(20, 0, 20, 16)
+            setPadding(20, 0, 20, 14)
         }
-        home = LinearLayout(this).apply {
+
+        home = ScrollView(this)
+        val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 12, 18, 12)
-        }
-        startButton = Button(this).apply {
-            text = "ЗАПУСТИТЬ ДВИЖОК"
-            setOnClickListener { startOpenCode() }
-        }
-        val openButton = Button(this).apply {
-            text = "ОТКРЫТЬ ИНТЕРФЕЙС"
-            setOnClickListener { openLocalInterface() }
+            setPadding(18, 10, 18, 18)
         }
         status = TextView(this).apply {
-            text = "Готово к запуску. Нажми кнопку — приложение запустит OpenCode в твоём Ubuntu через Termux."
+            text = "Проверяю встроенную среду…"
             textSize = 14f
             setTextColor(Color.LTGRAY)
-            setPadding(4, 16, 4, 12)
+            setPadding(4, 12, 4, 14)
         }
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             visibility = View.GONE
             isIndeterminate = true
         }
-        home.addView(startButton, matchWrap())
-        home.addView(openButton, matchWrap())
-        home.addView(status, matchWrap())
+        installButton = makeButton("УСТАНОВИТЬ UBUNTU + FREE CLAUDE CODE") { installRuntime() }
+        startButton = makeButton("ЗАПУСТИТЬ FREE CLAUDE CODE") { startServer() }
+        stopButton = makeButton("ОСТАНОВИТЬ СЕРВЕР") { stopServer() }
+        val adminButton = makeButton("ОТКРЫТЬ ADMIN-ПАНЕЛЬ") { openAdmin() }
+        val aboutButton = makeButton("О ПРОЕКТЕ И ЛИЦЕНЗИИ") { showAbout() }
+
+        panel.addView(status, matchWrap())
+        panel.addView(progress, matchWrap())
+        panel.addView(installButton, matchWrap())
+        panel.addView(startButton, matchWrap())
+        panel.addView(stopButton, matchWrap())
+        panel.addView(adminButton, matchWrap())
+        panel.addView(aboutButton, matchWrap())
+        home.addView(panel)
 
         web = WebView(this).apply { visibility = View.GONE }
         root.addView(header, matchWrap())
-        root.addView(caption, matchWrap())
-        root.addView(home, matchWrap())
-        root.addView(progress, matchWrap())
-        root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
+        root.addView(subtitle, matchWrap())
+        root.addView(home, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        root.addView(web, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(8, 4, 8, 8)
             setBackgroundColor(Color.rgb(20, 25, 39))
         }
-        footer.addView(navButton("ГЛАВНАЯ") {
-            web.visibility = View.GONE
-            home.visibility = View.VISIBLE
-        }, LinearLayout.LayoutParams(0, 48, 1f))
-        footer.addView(navButton("ОБНОВИТЬ") {
-            if (web.visibility == View.VISIBLE) web.reload() else openLocalInterface()
+        footer.addView(makeButton("ГЛАВНАЯ") { showHome() },
+            LinearLayout.LayoutParams(0, 48, 1f))
+        footer.addView(makeButton("ОБНОВИТЬ") {
+            if (web.visibility == View.VISIBLE) web.reload() else refreshState()
         }, LinearLayout.LayoutParams(0, 48, 1f))
         root.addView(footer, matchWrap())
         setContentView(root)
@@ -131,125 +126,160 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
-                status.text = "Открываю локальный интерфейс…"
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 progress.visibility = View.GONE
-                status.text = "OpenCode подключён"
-            }
-            override fun onReceivedHttpAuthRequest(
-                view: WebView?,
-                authHandler: HttpAuthHandler?,
-                host: String?,
-                realm: String?
-            ) {
-                if (host == "127.0.0.1" || host == "localhost") {
-                    authHandler?.proceed("opencode", serverPassword)
-                } else {
-                    authHandler?.cancel()
-                }
+                status.text = "Free Claude Code работает"
             }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val target = request?.url?.toString() ?: return false
-                return !target.startsWith("http://127.0.0.1:4096") &&
-                    !target.startsWith("http://localhost:4096")
+                val uri = request?.url ?: return false
+                return uri.host != "127.0.0.1" || uri.port != 8082
             }
         }
     }
 
-    private fun startOpenCode() {
-        if (!isPackageInstalled("com.termux")) {
-            status.text = "Не найден Termux. Установи Termux и снова нажми запуск."
-            Toast.makeText(this, "Сначала установи Termux", Toast.LENGTH_LONG).show()
-            return
-        }
-
-        try {
-            val launchScript = "export OPENCODE_SERVER_PASSWORD=$serverPassword; exec /root/.opencode/bin/opencode web --hostname 127.0.0.1 --port 4096"
-            val command = Intent("com.termux.RUN_COMMAND").apply {
-                component = ComponentName("com.termux", "com.termux.app.RunCommandService")
-                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/proot-distro")
-                putStringArrayListExtra(
-                    "com.termux.RUN_COMMAND_ARGUMENTS",
-                    arrayListOf("login", "ubuntu", "--", "bash", "-lc", launchScript)
-                )
-                putExtra("com.termux.RUN_COMMAND_WORKDIR", "/root")
-                putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-            }
-            startService(command)
-            startButton.isEnabled = false
-            status.text = "Запускаю OpenCode в Ubuntu. Подключаю защищённую сессию…"
-            progress.visibility = View.VISIBLE
-            pollCount = 0
-            handler.postDelayed({ waitForServer() }, 1500)
-        } catch (e: SecurityException) {
-            progress.visibility = View.GONE
-            status.text = "Termux запретил запуск извне. Включи allow-external-apps=true в настройках Termux."
-            startButton.isEnabled = true
-        } catch (e: Exception) {
-            progress.visibility = View.GONE
-            status.text = "Не удалось запустить Termux: ${e.message}"
-            startButton.isEnabled = true
-        }
-    }
-
-    private fun waitForServer() {
+    private fun installRuntime() {
+        setBusy(true)
+        status.text = "Распаковываю PRoot и Ubuntu ARM64. Это может занять несколько минут…"
         Thread {
-            val ready = try {
-                val token = Base64.encodeToString(
-                    "opencode:$serverPassword".toByteArray(Charsets.UTF_8),
-                    Base64.NO_WRAP
-                )
-                val connection = (URL(serverUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 1200
-                    readTimeout = 1200
-                    requestMethod = "GET"
-                    setRequestProperty("Authorization", "Basic $token")
-                }
-                val code = connection.responseCode
-                connection.disconnect()
-                code in 200..399
-            } catch (_: Exception) {
-                false
-            }
-            runOnUiThread {
-                if (ready) {
-                    progress.visibility = View.GONE
-                    startButton.isEnabled = true
-                    status.text = "Движок запущен. Открываю интерфейс…"
-                    openLocalInterface()
-                } else {
-                    pollCount++
-                    if (pollCount < 30) {
-                        handler.postDelayed({ waitForServer() }, 1500)
-                    } else {
-                        progress.visibility = View.GONE
-                        startButton.isEnabled = true
-                        status.text = "OpenCode не ответил. Проверь Ubuntu и путь /root/.opencode/bin/opencode в Termux."
+            try {
+                runtime.install { stage, bytes ->
+                    runOnUiThread {
+                        status.text = "$stage · распаковано ${bytes / (1024 * 1024)} МБ"
                     }
+                }
+                runOnUiThread {
+                    status.text = "Ubuntu и Free Claude Code установлены внутри приложения."
+                    setBusy(false)
+                    refreshState()
+                    Toast.makeText(this, "Установка завершена", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = "Ошибка установки: ${e.message}"
+                    setBusy(false)
                 }
             }
         }.start()
     }
 
-    private fun openLocalInterface() {
-        home.visibility = View.GONE
-        web.visibility = View.VISIBLE
-        web.loadUrl(serverUrl)
+    private fun startServer() {
+        if (!runtime.isInstalled()) {
+            status.text = "Сначала нажми «УСТАНОВИТЬ UBUNTU + FREE CLAUDE CODE»."
+            return
+        }
+        if (polling) return
+        setBusy(true)
+        status.text = "Запускаю FCC Server внутри Ubuntu…"
+        Thread {
+            try {
+                if (!isServerReady()) runtime.start()
+                polling = true
+                var ready = false
+                repeat(90) {
+                    if (isServerReady()) {
+                        ready = true
+                        return@repeat
+                    }
+                    Thread.sleep(1000)
+                }
+                polling = false
+                runOnUiThread {
+                    setBusy(false)
+                    if (ready || isServerReady()) {
+                        status.text = "Сервер запущен. Открываю Admin-панель…"
+                        openAdmin()
+                    } else {
+                        status.text = "Сервер не ответил. Открой логи установки или проверь подключение."
+                        Toast.makeText(this, "Не удалось запустить FCC", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                polling = false
+                runOnUiThread {
+                    setBusy(false)
+                    status.text = "Ошибка запуска: ${e.message}"
+                }
+            }
+        }.start()
     }
 
-    private fun isPackageInstalled(packageName: String): Boolean {
+    private fun stopServer() {
+        Thread {
+            runtime.stop()
+            runOnUiThread {
+                status.text = "Сервер остановлен."
+                Toast.makeText(this, "Free Claude Code остановлен", Toast.LENGTH_SHORT).show()
+            }
+        }.start()
+    }
+
+    private fun isServerReady(): Boolean {
         return try {
-            packageManager.getPackageInfo(packageName, PackageManager.GET_ACTIVITIES)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
+            val connection = (URL(adminUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 1200
+                readTimeout = 1200
+                requestMethod = "GET"
+            }
+            val code = connection.responseCode
+            connection.disconnect()
+            code in 200..499
+        } catch (_: Exception) {
             false
         }
     }
 
-    private fun navButton(label: String, action: () -> Unit) = Button(this).apply {
+    private fun openAdmin() {
+        if (!isServerReady()) {
+            status.text = "Сначала запусти сервер."
+            return
+        }
+        home.visibility = View.GONE
+        web.visibility = View.VISIBLE
+        web.loadUrl(adminUrl)
+    }
+
+    private fun showHome() {
+        web.visibility = View.GONE
+        home.visibility = View.VISIBLE
+    }
+
+    private fun refreshState() {
+        val installed = runtime.isInstalled()
+        installButton.isEnabled = !installed
+        startButton.isEnabled = installed
+        stopButton.isEnabled = installed
+        status.text = if (installed) {
+            "Встроенная Ubuntu ARM64 и Free Claude Code установлены. Termux не требуется."
+        } else {
+            "Среда ещё не установлена. Нажми кнопку установки."
+        }
+        if (installed && isServerReady()) status.text = "Free Claude Code уже запущен."
+    }
+
+    private fun setBusy(busy: Boolean) {
+        progress.visibility = if (busy) View.VISIBLE else View.GONE
+        installButton.isEnabled = !busy && !runtime.isInstalled()
+        startButton.isEnabled = !busy && runtime.isInstalled()
+        stopButton.isEnabled = !busy && runtime.isInstalled()
+    }
+
+    private fun showAbout() {
+        AlertDialog.Builder(this)
+            .setTitle("О Free Claude Code")
+            .setMessage(
+                "В приложении используется Ubuntu ARM64 и PRoot без root и без Termux.\n\n" +
+                "Free Claude Code — отдельный open-source проект Ali Khokhar, лицензия AGPL-3.0-only. " +
+                "Исходный код FCC включён в установленную среду: /opt/free-claude-code.\n\n" +
+                "Исходный проект: github.com/Alishahryar1/free-claude-code\n\n" +
+                "Приложение не связано с Anthropic. API-ключи провайдеров вводятся только в локальной Admin-панели."
+            )
+            .setPositiveButton("ПОНЯТНО", null)
+            .show()
+    }
+
+    private fun makeButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
-        textSize = 11f
         setOnClickListener { action() }
     }
 
@@ -263,8 +293,7 @@ class MainActivity : Activity() {
         if (::web.isInitialized && web.visibility == View.VISIBLE && web.canGoBack()) {
             web.goBack()
         } else if (::web.isInitialized && web.visibility == View.VISIBLE) {
-            web.visibility = View.GONE
-            home.visibility = View.VISIBLE
+            showHome()
         } else {
             super.onBackPressed()
         }

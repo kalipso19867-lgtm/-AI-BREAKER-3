@@ -1,0 +1,86 @@
+name: Build standalone Free Claude Code Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'scripts/**'
+      - '*.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/build-runtime.yml'
+concurrency:
+  group: fcc-android-runtime-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  payload:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xz-utils binutils perl
+      - name: Build Ubuntu + FCC + PRoot payload
+        env:
+          OUT_DIR: ${{ github.workspace }}/app/src/main/assets
+          FCC_COMMIT: 88a00ba0388e7658b4bfe4bb36ac66418dd5ce62
+          APP_PACKAGE: com.fccapp
+        run: bash scripts/build-rootfs.sh
+      - name: Upload runtime payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: fcc-ubuntu-arm64-runtime
+          path: |
+            app/src/main/assets/rootfs.tar.xz
+            app/src/main/assets/proot.tar.xz
+            app/src/main/assets/runtime-manifest.json
+          if-no-files-found: error
+          retention-days: 14
+  apk:
+    needs: payload
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download runtime payload
+        uses: actions/download-artifact@v4
+        with:
+          name: fcc-ubuntu-arm64-runtime
+          path: payload
+      - name: Place runtime assets
+        run: |
+          mkdir -p app/src/main/assets
+          for name in rootfs.tar.xz proot.tar.xz runtime-manifest.json; do
+            found="$(find payload -name "$name" -type f -print -quit)"
+            test -n "$found" || { echo "missing $name"; exit 1; }
+            cp "$found" "app/src/main/assets/$name"
+          done
+          ls -lh app/src/main/assets
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+      - name: Verify runtime is inside APK
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          unzip -l "$apk" | grep -q 'assets/rootfs.tar.xz'
+          unzip -l "$apk" | grep -q 'assets/proot.tar.xz'
+          unzip -l "$apk" | grep -q 'assets/runtime-manifest.json'
+          echo "Standalone APK size: $(stat -c%s "$apk") bytes"
+      - name: Upload standalone APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Free-Claude-Code-Standalone-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

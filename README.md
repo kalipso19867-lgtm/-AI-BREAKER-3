@@ -1,26 +1,53 @@
-# Free Claude Code Mobile
+# Free Claude Code — Standalone Android (ARM64)
 
-Android launcher and embedded WebView for the OpenCode installation already present in Termux → Ubuntu.
+This branch builds an Android APK that carries its own PRoot binary and Ubuntu ARM64 root filesystem. It does **not** call or require Termux. The app extracts the bundled runtime into its private app storage and starts the upstream Free Claude Code server there.
 
-## What it does
+## Included runtime
 
-- Starts `proot-distro login ubuntu -- /root/.opencode/bin/opencode web --hostname 127.0.0.1 --port 4096` through Termux's RUN_COMMAND service.
-- Waits for the local web UI on `http://127.0.0.1:4096`.
-- Opens that UI inside the APK's WebView.
+- Ubuntu Base 24.04.5 arm64
+- Android-compatible PRoot and loader (Termux PRoot package, prefix rewritten for this app)
+- uv and Python 3.14.10
+- Upstream Free Claude Code source and locked Python dependencies
+- FCC server wrapper bound to 127.0.0.1:8082
 
-The app reuses the user's existing Termux Ubuntu installation, OpenCode binary, provider configuration, and credentials. It does not duplicate or reinstall them.
+The FCC source tree is retained at `/opt/free-claude-code` inside the app's Ubuntu rootfs. Its upstream license is AGPL-3.0-only; the source and LICENSE file are included in the installed runtime. Upstream: https://github.com/Alishahryar1/free-claude-code
 
-## One-time Termux setup
+## Device requirements
 
-1. Keep Termux installed, with the Ubuntu distribution and OpenCode at `/root/.opencode/bin/opencode`.
-2. In Termux, open `~/.termux/termux.properties` and set `allow-external-apps=true`.
-3. Restart Termux.
-4. Install and open this APK, then tap **ЗАПУСТИТЬ ДВИЖОК**.
+- Android 8.0+ (API 26+)
+- ARM64 / arm64-v8a
+- Approximately 1 GB of free storage recommended for extraction, Python environment, and working files
+- Internet access during provider use; the prebuilt runtime itself is bundled in the APK
 
-If Android/Termux denies the command, check Termux's external-apps setting and grant the RUN_COMMAND permission if Android displays a prompt.
+## Why applicationId and targetSdk are special
 
-## Limits
+The Termux-built PRoot binary embeds the path `/data/data/com.termux/files/usr`. The build rewrites that string to `/data/data/com.fccapp/files/usr`, so the Android application ID must remain exactly `com.fccapp` (10 characters). Do not change it without rebuilding and patching PRoot.
 
-This is an APK-controlled launcher and embedded UI, not a fully standalone Linux distribution. Termux remains the runtime provider. Claude Code itself is a terminal CLI; the embedded graphical interface is OpenCode Web. FCC's separate Python server is not bundled or started by this APK.
+PRoot executes guest binaries from app-private storage. Android 10+ applies no-execute restrictions to app-private data for apps targeting API 29+, so this sideloaded build deliberately targets API 28. It is not intended for Google Play distribution.
 
-Do not commit API keys or provider credentials to this repository.
+## Build
+
+GitHub Actions uses a native ARM64 Ubuntu runner to build and smoke-test the Linux rootfs, then assembles the APK on an ordinary Linux runner. Trigger **Build standalone Free Claude Code Android APK** from Actions or push changes under app/scripts.
+
+The APK is a debug-signed sideload build. For a public release, configure a private release keystore outside the repository.
+
+## Use
+
+1. Install the APK.
+2. Open it and tap **УСТАНОВИТЬ UBUNTU + FREE CLAUDE CODE**. This extracts the bundled Linux runtime; it does not install Termux.
+3. Tap **ЗАПУСТИТЬ FREE CLAUDE CODE**.
+4. Configure provider keys and the selected model in the local Admin panel.
+5. The Admin panel is served locally at `http://127.0.0.1:8082/admin`.
+
+No API keys are baked into the APK. Enter them only in the local Admin UI.
+
+## Limitations
+
+- This is an ARM64 build; it will not run on x86-only Android devices.
+- The Linux runtime is bundled in the APK, but extracted to app-private storage on first launch. Android apps cannot execute an entire Ubuntu filesystem directly from compressed APK assets.
+- Android may stop background processes under memory or battery pressure. Keep the app open during long agent sessions.
+- This build bundles the FCC server. Coding-agent CLIs (Claude Code, Codex, OpenCode) are separate tools and are not claimed to be preinstalled by this APK version.
+
+## Licenses
+
+Free Claude Code is licensed under AGPL-3.0-only by its upstream author. The complete upstream source and LICENSE are included inside the Ubuntu image. PRoot and its Termux dependencies retain their upstream licenses and notices in their respective package files.
