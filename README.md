@@ -1,23 +1,26 @@
 # Free Claude Code Mobile
 
-Android companion app for connecting to an existing [Free Claude Code (FCC)](https://github.com/Alishahryar1/free-claude-code) server.
+Android launcher and embedded WebView for the OpenCode installation already present in Termux → Ubuntu.
 
-## Build APK
+## What it does
 
-Open **Actions → Build Free Claude Code Android APK → Run workflow**. The APK is published as the workflow artifact.
+- Starts `proot-distro login ubuntu -- /root/.opencode/bin/opencode web --hostname 127.0.0.1 --port 4096` through Termux's RUN_COMMAND service.
+- Waits for the local web UI on `http://127.0.0.1:4096`.
+- Opens that UI inside the APK's WebView.
 
-## Use
+The app reuses the user's existing Termux Ubuntu installation, OpenCode binary, provider configuration, and credentials. It does not duplicate or reinstall them.
 
-1. Install the APK on Android.
-2. Start FCC on a computer or server with `fcc-server`.
-3. Make the FCC Admin UI reachable from the phone (same Wi-Fi or public HTTPS endpoint).
-4. Enter the FCC server URL in the app and tap **Подключиться**.
-5. Use **API DOCS** to open the server API documentation.
+## One-time Termux setup
 
-## Important
+1. Keep Termux installed, with the Ubuntu distribution and OpenCode at `/root/.opencode/bin/opencode`.
+2. In Termux, open `~/.termux/termux.properties` and set `allow-external-apps=true`.
+3. Restart Termux.
+4. Install and open this APK, then tap **ЗАПУСТИТЬ ДВИЖОК**.
 
-This APK is an Android client, not a bundled Linux environment. It does not contain Claude Code, Codex, OpenCode, provider models, or the FCC Python server. Those components run on the connected FCC host. Provider availability and free-tier limits are controlled by each provider.
+If Android/Termux denies the command, check Termux's external-apps setting and grant the RUN_COMMAND permission if Android displays a prompt.
 
-Never put provider API keys in this repository. Configure them in the FCC server's Admin UI.
+## Limits
 
-FCC is an independent open-source project and is not affiliated with Anthropic. See the upstream project and its AGPL-3.0-only license: https://github.com/Alishahryar1/free-claude-code
+This is an APK-controlled launcher and embedded UI, not a fully standalone Linux distribution. Termux remains the runtime provider. Claude Code itself is a terminal CLI; the embedded graphical interface is OpenCode Web. FCC's separate Python server is not bundled or started by this APK.
+
+Do not commit API keys or provider credentials to this repository.
