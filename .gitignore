@@ -1,8 +1,6 @@
-.venv/
-__pycache__/
-.pytest_cache/
-*.py[cod]
-.env
-dist/
-build/
-*.egg-info/
+/.gradle
+/local.properties
+/.idea
+/build
+/app/build
+*.iml

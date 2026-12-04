@@ -1,35 +1,23 @@
-# AI BREAKER 3.0
+# Free Claude Code Mobile
 
-AI BREAKER 3.0 — API с локальным базовым движком и подключаемым удалённым AI-движком.
+Android companion app for connecting to an existing [Free Claude Code (FCC)](https://github.com/Alishahryar1/free-claude-code) server.
 
-## Текущая конфигурация
-- Mode: `local`
-- Engine: `both`
-- Tests: `all`
+## Build APK
 
-## Быстрый старт
-```bash
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# Linux/macOS: source .venv/bin/activate
-pip install -e ".[dev]"
-pytest
-python -m ai_breaker
-```
+Open **Actions → Build Free Claude Code Android APK → Run workflow**. The APK is published as the workflow artifact.
 
-## Бесплатный удалённый движок Groq (рекомендуется для старта)
-1. Создайте аккаунт и API-ключ: https://console.groq.com/keys.
-2. В Railway → Variables добавьте `GROQ_API_KEY`.
-3. Необязательно задайте `GROQ_MODEL=openai/gpt-oss-120b` (значение по умолчанию).
+## Use
 
-При наличии `GROQ_API_KEY` Remote Engine использует Groq Responses API. У Groq есть бесплатный план с ограничениями по запросам и токенам; лимиты могут меняться. Ключ Groq имеет приоритет над `OPENAI_API_KEY`.
+1. Install the APK on Android.
+2. Start FCC on a computer or server with `fcc-server`.
+3. Make the FCC Admin UI reachable from the phone (same Wi-Fi or public HTTPS endpoint).
+4. Enter the FCC server URL in the app and tap **Подключиться**.
+5. Use **API DOCS** to open the server API documentation.
 
-## Подключение OpenAI
-Задайте секреты в окружении сервера (например, Railway → Variables):
-- `OPENAI_API_KEY` — секретный API-ключ OpenAI; никогда не помещайте его в GitHub, Android-приложение или публичные сообщения.
-- `OPENAI_MODEL` — необязательное имя доступной модели; по умолчанию `gpt-5.5`.
+## Important
 
-Когда `OPENAI_API_KEY` задан, Remote Engine использует OpenAI Responses API. Если ключ отсутствует, движок может использовать пользовательский endpoint из `AI_BREAKER_REMOTE_URL`.
+This APK is an Android client, not a bundled Linux environment. It does not contain Claude Code, Codex, OpenCode, provider models, or the FCC Python server. Those components run on the connected FCC host. Provider availability and free-tier limits are controlled by each provider.
 
-## API
-После запуска сервера доступны `/health`, `/run` и интерактивная документация `/docs`.
+Never put provider API keys in this repository. Configure them in the FCC server's Admin UI.
+
+FCC is an independent open-source project and is not affiliated with Anthropic. See the upstream project and its AGPL-3.0-only license: https://github.com/Alishahryar1/free-claude-code
