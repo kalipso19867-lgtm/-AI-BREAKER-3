@@ -92,7 +92,7 @@ class FccRuntime(private val context: Context) {
         val script = """
             set -euo pipefail
             export HOME=/root
-            export PATH=/root/.local/bin:/root/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+            export PATH=/root/.local/bin:/root/.opencode/bin:/opt/free-claude-code/.venv/bin:/usr/local/bin:/usr/bin:/bin
             if ! command -v claude >/dev/null 2>&1; then
               echo '[1/3] Installing Claude Code CLI'
               curl -fsSL --retry 4 --retry-all-errors https://claude.ai/install.sh | bash
@@ -168,7 +168,7 @@ class FccRuntime(private val context: Context) {
         "FCC_OPEN_BROWSER" to "false",
         "TERM" to "xterm-256color",
         "LANG" to "C.UTF-8",
-        "PATH" to "/root/.local/bin:/root/.opencode/bin:/usr/local/bin:/usr/bin:/bin",
+        "PATH" to "/root/.local/bin:/root/.opencode/bin:/opt/free-claude-code/.venv/bin:/usr/local/bin:/usr/bin:/bin",
         "UV_NO_PROGRESS" to "1",
     )
 
