@@ -77,13 +77,20 @@ sudo chroot "$ROOTFS" /usr/bin/env -i HOME=/root PATH=/usr/local/sbin:/usr/local
     test -x .venv/bin/fcc-server
     cat > /usr/local/bin/fcc-server-android << "LAUNCHER"
 #!/bin/sh
+# Android diagnostic launcher: print every step and preserve Python tracebacks.
+set -x
 export HOST=127.0.0.1
 export PORT=8082
 export FCC_OPEN_BROWSER=false
 export HOME=/root
 export PATH=/root/.local/bin:/root/.opencode/bin:/opt/free-claude-code/.venv/bin:/usr/local/bin:/usr/bin:/bin
-cd /opt/free-claude-code
-exec /opt/free-claude-code/.venv/bin/fcc-server
+export PYTHONUNBUFFERED=1
+export PYTHONFAULTHANDLER=1
+export TMPDIR=/tmp
+cd /opt/free-claude-code || exit 70
+echo "FCC-LAUNCHER: cwd=$PWD"
+echo "FCC-LAUNCHER: python=$(/opt/free-claude-code/.venv/bin/python --version 2>&1)"
+exec /opt/free-claude-code/.venv/bin/python -X faulthandler -u /opt/free-claude-code/.venv/bin/fcc-server
 LAUNCHER
     chmod 0755 /usr/local/bin/fcc-server-android
     rm -rf .git /root/.cache/uv
