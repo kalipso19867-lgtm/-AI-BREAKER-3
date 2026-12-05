@@ -227,6 +227,36 @@ class FccRuntime(private val context: Context) {
             throw IllegalStateException("PRoot запускается, но Ubuntu-команда не прошла проверку (код $smoke).\n${readLogTail()}")
         }
 
+        val python = "/opt/free-claude-code/.venv/bin/python"
+        val fccServer = "/opt/free-claude-code/.venv/bin/fcc-server"
+        val pythonCheck = runCheck(
+            "PYTHON RUNTIME",
+            prootCommand(listOf(python, "--version")),
+            20
+        )
+        if (pythonCheck != 0) {
+            throw IllegalStateException("Python не запускается в Android PRoot (код $pythonCheck).\n${readLogTail()}")
+        }
+
+        val importCheck = runCheck(
+            "FCC ENTRYPOINT IMPORT",
+            prootCommand(listOf(python, "-X", "faulthandler", "-u", "-c",
+                "import free_claude_code.cli.entrypoints; print('FCC_ENTRYPOINT_IMPORT_OK')")),
+            90
+        )
+        if (importCheck != 0) {
+            throw IllegalStateException("Не удалось импортировать точку входа FCC (код $importCheck).\n${readLogTail()}")
+        }
+
+        val versionCheck = runCheck(
+            "FCC CLI VERSION",
+            prootCommand(listOf(fccServer, "--version")),
+            30
+        )
+        if (versionCheck != 0) {
+            throw IllegalStateException("Команда fcc-server не проходит проверку версии (код $versionCheck).\n${readLogTail()}")
+        }
+
         serverLog.appendText("\n--- FCC SERVER: VERIFIED ANDROID LAUNCHER ---\n")
         // Use the exact launcher that was smoke-tested while building the Ubuntu image.
         // Avoid nested bash -lc quoting and importing an internal Python symbol that may change upstream.
